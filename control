@@ -1,0 +1,8 @@
+Package: com.hson.videostartool
+Name: VideoStarTool
+Version: 2.0
+Architecture: iphoneos-arm
+Description: VideoStar Tool
+Maintainer: hson
+Author: hson
+Section: Tweaks
