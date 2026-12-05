@@ -4,29 +4,83 @@ name: Build VideoStarTool
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
+
+permissions:
+  contents: read
 
 jobs:
   build:
+    name: Build VideoStarTool
     runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
 
-      - name: Install tools
-        run: brew install ldid make
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          brew install ldid make
 
       - name: Setup Theos
+        shell: bash
         run: |
           git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
-          git clone https://github.com/theos/sdks.git "$HOME/theos/sdks"
 
-      - name: Build dylib
+          if [ -d "$HOME/theos/sdks/.git" ]; then
+            git -C "$HOME/theos/sdks" pull --ff-only
+          else
+            rm -rf "$HOME/theos/sdks"
+            git clone https://github.com/theos/sdks.git "$HOME/theos/sdks"
+          fi
+
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+
+      - name: Check project files
+        run: |
+          test -f Makefile || {
+            echo "ERROR: Missing Makefile"
+            exit 1
+          }
+
+          test -f Tweak.m || {
+            echo "ERROR: Missing Tweak.m"
+            exit 1
+          }
+
+          echo "Project files found."
+
+      - name: Build package
+        shell: bash
         run: |
           export THEOS="$HOME/theos"
-          make
+          make clean
+          make package FINALPACKAGE=1
 
-      - name: Upload dylib
+      - name: Collect build outputs
+        shell: bash
+        run: |
+          mkdir -p artifacts
+
+          find .theos -type f -name "*.dylib" \
+            -exec cp {} artifacts/ \; 2>/dev/null || true
+
+          find packages -type f -name "*.deb" \
+            -exec cp {} artifacts/ \; 2>/dev/null || true
+
+          echo "Build outputs:"
+          find artifacts -type f
+
+          if [ -z "$(find artifacts -type f -name '*.dylib' -print -quit)" ]; then
+            echo "ERROR: No dylib was generated."
+            exit 1
+          fi
+
+      - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: VideoStarTool-dylib
-          path: .theos/obj/**/*.dylib
+          name: VideoStarTool-build
+          path: artifacts/*
+          if-no-files-found: error
+          retention-days: 7
